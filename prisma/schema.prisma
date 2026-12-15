@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  ORGANIZER
+  STAFF
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  ENDED
+}
+
+enum RegistrationStatus {
+  CONFIRMED
+  WAITLIST
+  CANCELLED
+}
+
+enum SponsorTier {
+  DIAMOND
+  GOLD
+  SILVER
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  name                String
+  email               String    @unique
+  passwordHash        String
+  avatarUrl           String?
+  role                Role      @default(STAFF)
+  active              Boolean   @default(true)
+  mustChangePassword  Boolean   @default(false)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  organizedEvents     Event[]              @relation("EventOrganizer")
+  assignedEvents      Event[]              @relation("EventStaff")
+  checkIns            CheckIn[]
+  auditLogs           AuditLog[]
+  passwordResetTokens PasswordResetToken[]
+
+  @@index([role])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Venue {
+  id        String   @id @default(cuid())
+  name      String
+  address   String
+  capacity  Int
+  imageUrl  String?
+  mapUrl    String?
+  amenities String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events Event[]
+}
+
+model Event {
+  id                   String      @id @default(cuid())
+  title                String
+  slug                 String      @unique
+  description          String      @db.Text
+  coverImageUrl        String?
+  /// Mảng các mục chương trình: [{ time, title, speaker?, description? }]
+  agenda               Json?
+  startAt              DateTime
+  endAt                DateTime
+  venueId              String
+  capacity             Int
+  status               EventStatus @default(DRAFT)
+  registrationDeadline DateTime
+  organizerId          String
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  venue         Venue          @relation(fields: [venueId], references: [id])
+  organizer     User           @relation("EventOrganizer", fields: [organizerId], references: [id])
+  assignedStaff User[]         @relation("EventStaff")
+  ticketTypes   TicketType[]
+  registrations Registration[]
+  speakers      Speaker[]      @relation("EventSpeakers")
+  sponsors      EventSponsor[]
+
+  @@index([startAt])
+  @@index([status, startAt])
+  @@index([organizerId])
+}
+
+model Speaker {
+  id        String   @id @default(cuid())
+  name      String
+  title     String
+  company   String
+  avatarUrl String?
+  bio       String?  @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events Event[] @relation("EventSpeakers")
+}
+
+model Organization {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  logoUrl     String?
+  website     String?
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sponsorships EventSponsor[]
+}
+
+model EventSponsor {
+  eventId        String
+  organizationId String
+  tier           SponsorTier
+
+  event        Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, organizationId])
+  @@index([organizationId])
+}
+
+model TicketType {
+  id          String    @id @default(cuid())
+  eventId     String
+  name        String
+  description String?
+  price       Decimal   @default(0) @db.Decimal(12, 0)
+  currency    String    @default("VND")
+  benefits    String[]  @default([])
+  quota       Int
+  saleStartAt DateTime?
+  saleEndAt   DateTime?
+
+  event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrations Registration[]
+
+  @@index([eventId])
+}
+
+model Registration {
+  id           String             @id @default(cuid())
+  eventId      String
+  ticketTypeId String
+  fullName     String
+  email        String
+  phone        String
+  company      String
+  jobTitle     String?
+  status       RegistrationStatus @default(CONFIRMED)
+  code         String             @unique
+  checkedInAt  DateTime?
+  createdAt    DateTime           @default(now())
+
+  event      Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ticketType TicketType @relation(fields: [ticketTypeId], references: [id])
+  checkIn    CheckIn?
+
+  @@unique([eventId, email])
+  @@index([eventId, status])
+  @@index([ticketTypeId, status])
+  @@index([checkedInAt])
+}
+
+model CheckIn {
+  id             String   @id @default(cuid())
+  registrationId String   @unique
+  staffId        String
+  checkedAt      DateTime @default(now())
+
+  registration Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  staff        User         @relation(fields: [staffId], references: [id])
+
+  @@index([staffId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String
+  meta      String?  @db.Text
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+}

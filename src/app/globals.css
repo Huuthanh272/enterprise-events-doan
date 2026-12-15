@@ -1,0 +1,411 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-be-vietnam-pro), "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-serif: var(--font-playfair-display), "Times New Roman", Times, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Tránh iOS Safari tự động phóng to khi bấm vào ô nhập liệu */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* =====================================================================
+   Giao diện Khu vực Quản trị: Corporate Light (mặc định) & Midnight Dark
+   ===================================================================== */
+
+/* 1. Midnight Dark (khi người dùng bật chế độ Tối trong Admin) */
+.admin-dark .admin-theme h1,
+.admin-dark .admin-theme h2,
+.admin-dark .admin-theme h3 {
+  color: #ffffff !important;
+}
+
+.admin-dark .admin-theme p {
+  color: #e2e8f0 !important;
+}
+
+.admin-dark .admin-theme [class*="bg-white"] {
+  background-color: rgba(15, 23, 42, 0.85) !important;
+  backdrop-filter: blur(12px);
+  border-color: rgba(71, 85, 105, 0.7) !important;
+  color: #f8fafc !important;
+}
+
+.admin-dark .admin-theme [class*="text-slate-900"],
+.admin-dark .admin-theme [class*="text-slate-800"],
+.admin-dark .admin-theme [class*="text-slate-700"] {
+  color: #ffffff !important;
+}
+
+.admin-dark .admin-theme [class*="text-slate-600"],
+.admin-dark .admin-theme [class*="text-slate-500"] {
+  color: #cbd5e1 !important;
+}
+
+.admin-dark .admin-theme input,
+.admin-dark .admin-theme select,
+.admin-dark .admin-theme textarea {
+  background-color: rgba(30, 41, 59, 0.85) !important;
+  border-color: rgba(71, 85, 105, 0.8) !important;
+  color: #f8fafc !important;
+}
+
+.admin-dark .admin-theme input::placeholder,
+.admin-dark .admin-theme textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+.admin-dark .admin-theme table thead {
+  border-color: rgba(51, 65, 85, 0.8) !important;
+}
+
+.admin-dark .admin-theme table tbody tr {
+  border-color: rgba(30, 41, 59, 0.9) !important;
+  transition: background-color 0.2s ease;
+}
+
+.admin-dark .admin-theme table tbody tr:hover,
+.admin-dark .admin-theme [class*="hover:bg-slate-50"]:hover {
+  background-color: rgba(30, 41, 59, 0.92) !important;
+}
+
+/* 2. Corporate Light & Royal Navy (mặc định sáng rõ nét trên máy chiếu) */
+.admin-light .admin-theme h1,
+.admin-light .admin-theme h2,
+.admin-light .admin-theme h3 {
+  color: #0f172a !important;
+}
+
+.admin-light .admin-theme [class*="bg-slate-900"],
+.admin-light .admin-theme [class*="bg-slate-950"] {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.admin-light .admin-theme [class*="bg-slate-800"] {
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.admin-light .admin-theme [class*="border-slate-800"],
+.admin-light .admin-theme [class*="border-slate-700"] {
+  border-color: #e2e8f0 !important;
+}
+
+.admin-light .admin-theme [class*="text-white"] {
+  color: #0f172a !important;
+}
+
+.admin-light .admin-theme [class*="text-slate-100"],
+.admin-light .admin-theme [class*="text-slate-200"] {
+  color: #1e293b !important;
+}
+
+.admin-light .admin-theme [class*="text-slate-300"],
+.admin-light .admin-theme [class*="text-slate-400"] {
+  color: #475569 !important;
+}
+
+.admin-light .admin-theme [class*="text-[#F3DFB6]"],
+.admin-light .admin-theme [class*="text-[#D4AF6A]"] {
+  color: #9a6b16 !important;
+}
+
+.admin-light .admin-theme input,
+.admin-light .admin-theme select,
+.admin-light .admin-theme textarea {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+.admin-light .admin-theme input::placeholder,
+.admin-light .admin-theme textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+.admin-light .admin-theme table thead {
+  border-color: #e2e8f0 !important;
+  color: #475569 !important;
+}
+
+.admin-light .admin-theme table tbody tr {
+  border-color: #f1f5f9 !important;
+  transition: background-color 0.15s ease;
+}
+
+.admin-light .admin-theme table tbody tr:hover {
+  background-color: #f8fafc !important;
+}
+
+/* Giữ nút màu đặc (xanh, đỏ, vàng, cam) luôn có chữ tương phản rõ trên nền sáng */
+.admin-light .admin-theme .bg-rose-600,
+.admin-light .admin-theme .bg-emerald-600,
+.admin-light .admin-theme .bg-orange-600,
+.admin-light .admin-theme .bg-blue-600,
+.admin-light .admin-theme .bg-slate-950.keep-dark {
+  color: #ffffff !important;
+}
+
+/* Hiệu ứng hover đặc sắc cho Dashboard (hoạt động mượt trên cả Light & Dark) */
+.dash-kpi-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.25s ease,
+    border-color 0.25s ease,
+    background-color 0.25s ease !important;
+}
+
+.dash-kpi-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--kpi-accent, #2563eb), transparent);
+  opacity: 0;
+  transform: scaleX(0.2);
+  transform-origin: left;
+  transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dash-kpi-card:hover {
+  transform: translateY(-4px);
+}
+
+.dash-kpi-card:hover::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.admin-light .admin-theme .dash-kpi-card:hover {
+  border-color: var(--kpi-accent, #2563eb) !important;
+  background-color: #f8fbff !important;
+  box-shadow: 0 14px 30px -10px color-mix(in srgb, var(--kpi-accent, #2563eb) 28%, transparent) !important;
+}
+
+.admin-dark .admin-theme .dash-kpi-card:hover {
+  border-color: var(--kpi-accent, #d4af6a) !important;
+  background-color: rgba(15, 23, 42, 0.96) !important;
+  box-shadow: 0 14px 32px -10px color-mix(in srgb, var(--kpi-accent, #d4af6a) 32%, transparent) !important;
+}
+
+.dash-kpi-card:hover .dash-kpi-icon {
+  transform: scale(1.12) rotate(-5deg);
+  box-shadow: 0 6px 16px -4px color-mix(in srgb, var(--kpi-accent, #2563eb) 40%, transparent);
+}
+
+.dash-kpi-icon {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+.dash-panel-card {
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease !important;
+}
+
+.admin-light .admin-theme .dash-panel-card:hover {
+  border-color: #93c5fd !important;
+  box-shadow: 0 12px 28px -12px rgba(37, 99, 235, 0.18) !important;
+}
+
+.admin-dark .admin-theme .dash-panel-card:hover {
+  border-color: rgba(212, 175, 106, 0.45) !important;
+  box-shadow: 0 12px 28px -12px rgba(212, 175, 106, 0.18) !important;
+}
+
+.dash-event-card {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    background-color 0.22s ease,
+    box-shadow 0.22s ease !important;
+}
+
+.dash-event-card:hover {
+  transform: translateY(-3px);
+}
+
+.admin-light .admin-theme .dash-event-card:hover {
+  border-color: #2563eb !important;
+  background-color: #eff6ff !important;
+  box-shadow: 0 10px 24px -10px rgba(37, 99, 235, 0.26) !important;
+}
+
+.admin-dark .admin-theme .dash-event-card:hover {
+  border-color: rgba(212, 175, 106, 0.7) !important;
+  background-color: rgba(30, 41, 59, 0.85) !important;
+  box-shadow: 0 10px 24px -10px rgba(212, 175, 106, 0.22) !important;
+}
+
+.dash-action-btn {
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.dash-action-btn:hover {
+  transform: translateY(-1px);
+}
+
+.admin-light .admin-theme .dash-action-btn:hover {
+  background-color: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.45) !important;
+}
+
+.admin-dark .admin-theme .dash-action-btn:hover {
+  background-color: #d4af6a !important;
+  border-color: #d4af6a !important;
+  color: #0b1120 !important;
+  box-shadow: 0 8px 18px -6px rgba(212, 175, 106, 0.4) !important;
+}
+
+/* Màu hài hòa cho 3 nút bộ lọc Dashboard trên nền Sáng */
+.admin-light .admin-theme .dash-filter-blue {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+.admin-light .admin-theme .dash-filter-blue:hover {
+  background-color: #dbeafe !important;
+  border-color: #60a5fa !important;
+}
+
+.admin-light .admin-theme .dash-filter-indigo {
+  background-color: #eef2ff !important;
+  border-color: #c7d2fe !important;
+  color: #4338ca !important;
+}
+.admin-light .admin-theme .dash-filter-indigo:hover {
+  background-color: #e0e7ff !important;
+  border-color: #818cf8 !important;
+}
+
+.admin-light .admin-theme .dash-filter-amber {
+  background-color: #fffbeb !important;
+  border-color: #fde68a !important;
+  color: #b45309 !important;
+}
+.admin-light .admin-theme .dash-filter-amber:hover {
+  background-color: #fef3c7 !important;
+  border-color: #f59e0b !important;
+}
+
+/* Nút báo cáo màu pastel nhẹ nhàng, luôn hiển thị rõ */
+.admin-light .admin-theme .report-btn-pdf {
+  background-color: #eef2ff !important;
+  border-color: #c7d2fe !important;
+  color: #3730a3 !important;
+}
+.admin-light .admin-theme .report-btn-pdf:hover {
+  background-color: #e0e7ff !important;
+  border-color: #818cf8 !important;
+}
+
+.admin-light .admin-theme .report-btn-excel {
+  background-color: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #047857 !important;
+}
+.admin-light .admin-theme .report-btn-excel:hover {
+  background-color: #d1fae5 !important;
+  border-color: #34d399 !important;
+}
+
+.admin-light .admin-theme .report-btn-csv {
+  background-color: #fff7ed !important;
+  border-color: #fed7aa !important;
+  color: #c2410c !important;
+}
+.admin-light .admin-theme .report-btn-csv:hover {
+  background-color: #ffedd5 !important;
+  border-color: #fb923c !important;
+}
+
+/* Chế độ Trình chiếu Toàn màn hình (Presentation / TV Mode) */
+body.presentation-mode aside,
+body.presentation-mode header {
+  display: none !important;
+}
+
+body.presentation-mode .presentation-hide {
+  display: none !important;
+}
+
+body.presentation-mode main {
+  max-width: 100% !important;
+  padding: 1.5rem 2rem !important;
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 28s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  body.ticket-modal-open > :not(.ticket-modal-portal) {
+    display: none !important;
+  }
+  body.ticket-modal-open .ticket-modal-portal {
+    position: static !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+}
