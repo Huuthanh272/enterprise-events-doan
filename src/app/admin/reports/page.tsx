@@ -5,9 +5,26 @@ import { getDashboardSummary } from "@/services/report.service";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
-export default async function AdminReportsPage() {
+export default async function AdminReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const user = await requirePermission("report:view");
   const summary = await getDashboardSummary(user);
+  const { page: pageParam } = await searchParams;
+
+  const PAGE_SIZE = 5;
+  const totalItems = summary.chartData.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const parsed = Number.parseInt(pageParam || "1", 10);
+  const currentPage = Number.isFinite(parsed)
+    ? Math.min(totalPages, Math.max(1, parsed))
+    : 1;
+  const pageItems = summary.chartData.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
 
   return (
     <div className="space-y-6">
@@ -43,7 +60,7 @@ export default async function AdminReportsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {summary.chartData.map((ev) => (
+                {pageItems.map((ev) => (
                   <tr key={ev.id} className="hover:bg-slate-50/80">
                     <td className="py-3 pr-4 font-medium text-slate-900">
                       {ev.title}
@@ -94,6 +111,54 @@ export default async function AdminReportsPage() {
                 ))}
               </tbody>
             </table>
+          )}
+
+          {totalPages > 1 && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 pt-4 text-xs text-slate-500">
+              <span>
+                Trang <strong className="text-slate-900 dark:text-white">{currentPage}</strong> /{" "}
+                {totalPages} · Hiển thị{" "}
+                <strong className="text-slate-900 dark:text-white">{pageItems.length}</strong> /{" "}
+                {totalItems} sự kiện
+              </span>
+              <div className="flex items-center gap-1.5">
+                {currentPage > 1 ? (
+                  <Link href={`/admin/reports?page=${currentPage - 1}`}>
+                    <Button variant="outline" size="sm" className="cursor-pointer">
+                      ← Trang trước
+                    </Button>
+                  </Link>
+                ) : (
+                  <Button variant="outline" size="sm" disabled>
+                    ← Trang trước
+                  </Button>
+                )}
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
+                  <Link
+                    key={num}
+                    href={`/admin/reports?page=${num}`}
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
+                      num === currentPage
+                        ? "bg-blue-600 text-white"
+                        : "border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-500"
+                    }`}
+                  >
+                    {num}
+                  </Link>
+                ))}
+                {currentPage < totalPages ? (
+                  <Link href={`/admin/reports?page=${currentPage + 1}`}>
+                    <Button variant="outline" size="sm" className="cursor-pointer">
+                      Trang sau →
+                    </Button>
+                  </Link>
+                ) : (
+                  <Button variant="outline" size="sm" disabled>
+                    Trang sau →
+                  </Button>
+                )}
+              </div>
+            </div>
           )}
         </CardContent>
       </Card>

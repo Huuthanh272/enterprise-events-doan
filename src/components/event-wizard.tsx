@@ -524,21 +524,23 @@ export function EventWizard({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Ảnh bìa sự kiện (Tỷ lệ 16:9)
-            </label>
-            <CoverImageUploader
-              value={coverImageUrl}
-              onChange={setCoverImageUrl}
-            />
-          </div>
+          <div className="grid gap-5 lg:grid-cols-2 items-start">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Ảnh bìa sự kiện (Tỷ lệ 16:9)
+              </label>
+              <CoverImageUploader
+                value={coverImageUrl}
+                onChange={setCoverImageUrl}
+              />
+            </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Mô tả chi tiết (Hỗ trợ Markdown) *
-            </label>
-            <MarkdownEditor value={description} onChange={setDescription} />
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Mô tả chi tiết (Hỗ trợ Markdown) *
+              </label>
+              <MarkdownEditor value={description} onChange={setDescription} />
+            </div>
           </div>
         </div>
       )}

@@ -37,6 +37,7 @@ export default async function StaffAssignmentsPage() {
     id: ev.id,
     title: ev.title,
     status: ev.status,
+    capacity: ev.capacity,
     startAt: ev.startAt.toISOString(),
     endAt: ev.endAt.toISOString(),
     venue: ev.venue,

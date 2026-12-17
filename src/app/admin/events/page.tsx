@@ -295,6 +295,8 @@ export default function AdminEventsPage() {
         />
       )}
 
+      {!wizardOpen && (
+        <>
       {/* Filter & Sort Toolbar */}
       <div className="relative z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
         <div className="relative flex-1 min-w-[220px]">
@@ -687,6 +689,8 @@ export default function AdminEventsPage() {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* Luxury Cancel Confirm Modal */}

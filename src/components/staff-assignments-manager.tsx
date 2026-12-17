@@ -11,6 +11,8 @@ import {
   MapPin,
   Search,
   Send,
+  Sparkles,
+  Printer,
   UserMinus,
   UserPlus,
   Users,
@@ -33,6 +35,7 @@ export interface AssignmentEventItem {
   id: string;
   title: string;
   status: string;
+  capacity?: number;
   startAt: string;
   endAt: string;
   venue: {
@@ -113,8 +116,14 @@ export function StaffAssignmentsManager({
   // Modal 1: Tự nhập thêm nhân sự & phân công
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [selectedEventId, setSelectedEventId] = useState("");
+  const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
   const [staffNameInput, setStaffNameInput] = useState("");
   const [staffEmailInput, setStaffEmailInput] = useState("");
+  const [staffPickerSearch, setStaffPickerSearch] = useState("");
+  const [onlyFreeStaff, setOnlyFreeStaff] = useState(false);
+  const [showDirectory, setShowDirectory] = useState(false);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 4;
   const [assignEmailSubject, setAssignEmailSubject] = useState("");
   const [assignNote, setAssignNote] = useState("");
   const [sendAssignEmail, setSendAssignEmail] = useState(true);
@@ -144,10 +153,76 @@ export function StaffAssignmentsManager({
   } | null>(null);
   const [copiedCredential, setCopiedCredential] = useState(false);
 
+  const selectedAssignEvent = useMemo(
+    () => events.find((ev) => ev.id === selectedEventId) ?? null,
+    [events, selectedEventId]
+  );
+
+  const staffAvailabilityList = useMemo(() => {
+    const targetStart = selectedAssignEvent
+      ? new Date(selectedAssignEvent.startAt).getTime()
+      : null;
+    const targetEnd = selectedAssignEvent
+      ? new Date(selectedAssignEvent.endAt).getTime()
+      : null;
+    const q = staffPickerSearch.trim().toLowerCase();
+
+    return staffUsers
+      .map((s) => {
+        const assignedEvents = events.filter(
+          (ev) =>
+            ev.status !== "CANCELLED" &&
+            ev.assignedStaff.some((as) => as.id === s.id)
+        );
+        const alreadyAssigned = selectedAssignEvent
+          ? selectedAssignEvent.assignedStaff.some((as) => as.id === s.id)
+          : false;
+        const hasConflict =
+          targetStart !== null && targetEnd !== null
+            ? assignedEvents.some((ev) => {
+                if (ev.id === selectedAssignEvent?.id) return false;
+                const evStart = new Date(ev.startAt).getTime();
+                const evEnd = new Date(ev.endAt).getTime();
+                return evStart < targetEnd && evEnd > targetStart;
+              })
+            : false;
+        const activeWorkload = assignedEvents.filter(
+          (ev) => ev.status === "PUBLISHED" || ev.status === "DRAFT"
+        ).length;
+
+        const availability: "ASSIGNED" | "CONFLICT" | "BUSY" | "FREE" =
+          alreadyAssigned
+            ? "ASSIGNED"
+            : hasConflict
+            ? "CONFLICT"
+            : activeWorkload >= 3
+            ? "BUSY"
+            : "FREE";
+
+        return { staff: s, availability, activeWorkload };
+      })
+      .filter(({ staff, availability }) => {
+        if (onlyFreeStaff && availability !== "FREE") return false;
+        if (!q) return true;
+        return (
+          staff.name.toLowerCase().includes(q) ||
+          staff.email.toLowerCase().includes(q)
+        );
+      });
+  }, [events, staffUsers, selectedAssignEvent, staffPickerSearch, onlyFreeStaff]);
+
   const unassignedCount = useMemo(
     () =>
       events.filter(
         (ev) => ev.status !== "CANCELLED" && ev.assignedStaff.length === 0
+      ).length,
+    [events]
+  );
+
+  const assignedCount = useMemo(
+    () =>
+      events.filter(
+        (ev) => ev.status !== "CANCELLED" && ev.assignedStaff.length > 0
       ).length,
     [events]
   );
@@ -174,12 +249,17 @@ export function StaffAssignmentsManager({
     [events]
   );
 
-  function openAssignModal(presetEventId?: string) {
+  function getRecommendedStaffCount(capacity?: number) {
+    return Math.max(2, Math.ceil((capacity || 100) / 100));
+  }
+
+  function openAssignModal(presetEventId?: string, preselectedIds: string[] = []) {
     const targetEvent =
       assignableEvents.find((ev) => ev.id === presetEventId) ||
       assignableEvents.find((ev) => ev.assignedStaff.length === 0) ||
       assignableEvents[0];
     setSelectedEventId(targetEvent?.id ?? "");
+    setSelectedStaffIds(preselectedIds);
     setStaffNameInput("");
     setStaffEmailInput("");
     setAssignEmailSubject(
@@ -188,6 +268,48 @@ export function StaffAssignmentsManager({
     setAssignNote("");
     setSendAssignEmail(true);
     setAssignModalOpen(true);
+  }
+
+  function openAutoAssignModal(ev: AssignmentEventItem) {
+    const recommended = getRecommendedStaffCount(ev.capacity);
+    const needed = Math.max(1, recommended - ev.assignedStaff.length);
+    const targetStart = new Date(ev.startAt).getTime();
+    const targetEnd = new Date(ev.endAt).getTime();
+
+    const candidates = staffUsers
+      .filter((s) => !ev.assignedStaff.some((as) => as.id === s.id))
+      .map((s) => {
+        const assignedEvents = events.filter(
+          (item) =>
+            item.status !== "CANCELLED" &&
+            item.assignedStaff.some((as) => as.id === s.id)
+        );
+        const hasConflict = assignedEvents.some((item) => {
+          if (item.id === ev.id) return false;
+          const sTime = new Date(item.startAt).getTime();
+          const eTime = new Date(item.endAt).getTime();
+          return sTime < targetEnd && eTime > targetStart;
+        });
+        const workload = assignedEvents.filter(
+          (item) => item.status === "PUBLISHED" || item.status === "DRAFT"
+        ).length;
+        return { staff: s, hasConflict, workload };
+      })
+      .filter((c) => !c.hasConflict)
+      .sort((a, b) => a.workload - b.workload)
+      .slice(0, needed)
+      .map((c) => c.staff.id);
+
+    if (candidates.length === 0) {
+      toast({
+        type: "warning",
+        title: "Không còn nhân sự rảnh",
+        description: "Tất cả nhân sự hiện đều bận hoặc trùng lịch với sự kiện này.",
+      });
+      return;
+    }
+
+    openAssignModal(ev.id, candidates);
   }
 
   function openNotifyModal(ev: AssignmentEventItem, singleStaff?: StaffOption) {
@@ -213,74 +335,119 @@ export function StaffAssignmentsManager({
 
     const trimmedName = staffNameInput.trim();
     const trimmedEmail = staffEmailInput.trim();
-    if (trimmedName.length < 2 || !trimmedEmail) {
+    const targets: Array<{ name: string; email: string }> = selectedStaffIds
+      .map((id) => staffUsers.find((s) => s.id === id))
+      .filter((s): s is StaffOption => Boolean(s))
+      .map((s) => ({ name: s.name, email: s.email }));
+
+    if (
+      trimmedName.length >= 2 &&
+      trimmedEmail &&
+      !targets.some((t) => t.email.toLowerCase() === trimmedEmail.toLowerCase())
+    ) {
+      targets.push({ name: trimmedName, email: trimmedEmail });
+    }
+
+    if (targets.length === 0) {
       toast({
         type: "warning",
-        title: "Thiếu thông tin nhân sự",
-        description: "Vui lòng nhập đầy đủ họ tên và email của nhân sự.",
+        title: "Chưa chọn nhân sự",
+        description:
+          "Vui lòng chọn ít nhất 1 nhân sự từ danh sách hoặc nhập đầy đủ họ tên và email.",
       });
       return;
     }
 
     setSubmittingAssign(true);
     try {
-      const res = await fetch("/api/staff-assignments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          eventId: selectedEventId,
-          staffName: trimmedName,
-          staffEmail: trimmedEmail,
-          sendEmail: sendAssignEmail,
-          emailSubject: assignEmailSubject.trim() || undefined,
-          note: assignNote.trim() || undefined,
-        }),
-      });
-      const payload = await res.json();
-      if (!res.ok) {
+      let latestEvent: AssignmentEventItem | null = null;
+      let successCount = 0;
+      let lastError = "";
+      let lastPayload: {
+        createdAccount?: boolean;
+        tempPassword?: string;
+        staff?: StaffOption;
+        emailSummary?: EmailSummary;
+      } | null = null;
+
+      for (const target of targets) {
+        const res = await fetch("/api/staff-assignments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            eventId: selectedEventId,
+            staffName: target.name,
+            staffEmail: target.email,
+            sendEmail: sendAssignEmail,
+            emailSubject: assignEmailSubject.trim() || undefined,
+            note: assignNote.trim() || undefined,
+          }),
+        });
+        const payload = await res.json();
+        if (!res.ok) {
+          lastError = payload.error || "Đã có lỗi xảy ra.";
+          continue;
+        }
+        successCount += 1;
+        latestEvent = payload.event;
+        lastPayload = payload;
+        if (payload.staff) {
+          setStaffUsers((prev) =>
+            prev.some((s) => s.id === payload.staff.id)
+              ? prev
+              : [...prev, payload.staff].sort((a, b) =>
+                  a.name.localeCompare(b.name, "vi")
+                )
+          );
+        }
+      }
+
+      if (successCount === 0) {
         toast({
           type: "error",
           title: "Không thể thêm phân công",
-          description: payload.error || "Đã có lỗi xảy ra.",
+          description: lastError || "Đã có lỗi xảy ra.",
         });
         return;
       }
 
-      setEvents((prev) =>
-        prev.map((ev) => (ev.id === payload.event.id ? payload.event : ev))
-      );
-      if (payload.staff) {
-        setStaffUsers((prev) =>
-          prev.some((s) => s.id === payload.staff.id)
-            ? prev
-            : [...prev, payload.staff].sort((a, b) =>
-                a.name.localeCompare(b.name, "vi")
-              )
+      if (latestEvent) {
+        setEvents((prev) =>
+          prev.map((ev) => (ev.id === latestEvent!.id ? { ...ev, ...latestEvent } : ev))
         );
       }
 
       setAssignModalOpen(false);
+      setSelectedStaffIds([]);
       window.dispatchEvent(new Event("ee:notifications-updated"));
 
-      const emailText = describeEmailResult(payload.emailSummary);
-      const hasMailFailure = (payload.emailSummary?.failed ?? 0) > 0;
+      const emailText = describeEmailResult(lastPayload?.emailSummary);
+      const hasMailFailure = (lastPayload?.emailSummary?.failed ?? 0) > 0;
       const smtpDeliveredReal =
-        payload.emailSummary?.mode === "smtp" &&
-        (payload.emailSummary?.delivered ?? 0) > 0 &&
+        lastPayload?.emailSummary?.mode === "smtp" &&
+        (lastPayload?.emailSummary?.delivered ?? 0) > 0 &&
         !hasMailFailure;
 
-      if (payload.createdAccount && payload.tempPassword && !smtpDeliveredReal) {
+      if (
+        targets.length === 1 &&
+        lastPayload?.createdAccount &&
+        lastPayload?.tempPassword &&
+        !smtpDeliveredReal
+      ) {
         setCopiedCredential(false);
         setNewCredential({
-          name: payload.staff?.name ?? trimmedName,
-          email: payload.staff?.email ?? trimmedEmail,
-          tempPassword: payload.tempPassword,
+          name: lastPayload.staff?.name ?? targets[0].name,
+          email: lastPayload.staff?.email ?? targets[0].email,
+          tempPassword: lastPayload.tempPassword,
         });
       }
 
       toast({
         type: hasMailFailure ? "warning" : "success",
-        title: `Đã phân công ${payload.staff?.name ?? trimmedName}`,
+        title:
+          successCount > 1
+            ? `Đã phân công ${successCount} nhân sự thành công`
+            : `Đã phân công ${targets[0].name}`,
         description: emailText || "Đã lưu phân công vào sự kiện.",
       });
     } catch {
@@ -428,45 +595,159 @@ export function StaffAssignmentsManager({
           </p>
         </div>
 
-        <Button
-          type="button"
-          onClick={() => openAssignModal()}
-          disabled={assignableEvents.length === 0}
-          className="bg-gradient-to-r from-[#D4AF6A] to-[#E8D2A6] text-slate-950 font-semibold hover:brightness-105 cursor-pointer"
-        >
-          <UserPlus className="h-4 w-4 mr-1.5" />
-          Tạo phân công mới
-        </Button>
+        <div className="no-print flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => window.print()}
+            className="bg-rose-600 text-white hover:bg-rose-700 border-rose-600 shadow-sm cursor-pointer"
+            title="In / Xuất PDF Lịch trực Nhân sự tổng hợp"
+          >
+            <Printer className="h-4 w-4 mr-1.5" />
+            In Lịch trực
+          </Button>
+          <Button
+            type="button"
+            onClick={() => openAssignModal()}
+            disabled={assignableEvents.length === 0}
+            className="bg-gradient-to-r from-[#D4AF6A] to-[#E8D2A6] text-slate-950 font-semibold hover:brightness-105 cursor-pointer"
+          >
+            <UserPlus className="h-4 w-4 mr-1.5" />
+            Tạo phân công mới
+          </Button>
+        </div>
       </div>
 
-      {/* KPI summary */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 flex items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#D4AF6A]/40 bg-[#D4AF6A]/15 text-[#F3DFB6]">
+      {/* Bảng In Lịch trực tổng hợp (chỉ hiển thị khi In / Xuất PDF) */}
+      <div className="hidden print:block space-y-4">
+        <div className="border-b border-slate-300 pb-3">
+          <h2 className="text-xl font-bold text-slate-900">
+            Lịch Phân Công Nhân Sự Trực Cổng Check-in — Enterprise Events
+          </h2>
+          <p className="text-xs text-slate-600 mt-1">
+            Tổng số sự kiện: {events.length} · Đã phân công: {assignedCount} · Chưa phân công: {unassignedCount}
+          </p>
+        </div>
+        <table className="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr className="border-b-2 border-slate-300 text-slate-700">
+              <th className="py-2 pr-3">Sự kiện</th>
+              <th className="py-2 pr-3">Thời gian</th>
+              <th className="py-2 pr-3">Địa điểm</th>
+              <th className="py-2">Nhân sự phụ trách</th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.map((ev) => (
+              <tr key={ev.id} className="border-b border-slate-200 align-top">
+                <td className="py-2 pr-3 font-semibold text-slate-900">{ev.title}</td>
+                <td className="py-2 pr-3 whitespace-nowrap text-slate-700">
+                  {formatDateTime(ev.startAt)}
+                </td>
+                <td className="py-2 pr-3 text-slate-700">{ev.venue.name}</td>
+                <td className="py-2 text-slate-800">
+                  {ev.assignedStaff.length > 0
+                    ? ev.assignedStaff.map((s) => `${s.name} (${s.email})`).join(", ")
+                    : "Chưa phân công"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* KPI summary (4 thẻ bấm lọc trực tiếp — có hiệu ứng hover nổi & thanh viền màu trên cùng) */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <button
+          type="button"
+          style={{ ["--kpi-accent" as string]: "#2563EB" }}
+          onClick={() => {
+            setFilterMode("all");
+            setPage(1);
+          }}
+          className={`dash-kpi-card rounded-2xl border p-4 flex items-center gap-3.5 text-left cursor-pointer ${
+            filterMode === "all"
+              ? "border-blue-500 bg-slate-900/90 ring-2 ring-blue-500/30"
+              : "border-slate-800 bg-slate-900/80"
+          }`}
+          title="Bấm để xem tất cả sự kiện"
+        >
+          <div className="dash-kpi-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-blue-400/40 bg-blue-500/15 text-blue-500">
             <CalendarDays className="h-5 w-5" />
           </div>
           <div>
             <p className="text-xs text-slate-400">Sự kiện đang quản lý</p>
             <p className="text-xl font-bold text-white">{events.length}</p>
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 flex items-center gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-400/40 bg-sky-500/15 text-sky-300">
-            <Users className="h-5 w-5" />
+        <button
+          type="button"
+          style={{ ["--kpi-accent" as string]: "#0284C7" }}
+          onClick={() => setShowDirectory((v) => !v)}
+          className={`dash-kpi-card rounded-2xl border p-4 flex items-center justify-between gap-3 text-left cursor-pointer ${
+            showDirectory
+              ? "border-sky-500 bg-slate-900/90 ring-2 ring-sky-500/30"
+              : "border-slate-800 bg-slate-900/80"
+          }`}
+          title="Bấm để xem toàn bộ danh sách nhân sự STAFF"
+        >
+          <div className="flex items-center gap-3">
+            <div className="dash-kpi-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-400/40 bg-sky-500/15 text-sky-500">
+              <Users className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">Nhân sự STAFF</p>
+              <p className="text-xl font-bold text-white">{staffUsers.length}</p>
+            </div>
+          </div>
+          <span className="text-[11px] font-semibold text-blue-600 dark:text-sky-300 shrink-0">
+            {showDirectory ? "Ẩn" : "Xem →"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          style={{ ["--kpi-accent" as string]: "#059669" }}
+          onClick={() => {
+            setFilterMode("assigned");
+            setPage(1);
+          }}
+          className={`dash-kpi-card rounded-2xl border p-4 flex items-center gap-3.5 text-left cursor-pointer ${
+            filterMode === "assigned"
+              ? "border-emerald-500 bg-slate-900/90 ring-2 ring-emerald-500/30"
+              : "border-slate-800 bg-slate-900/80"
+          }`}
+          title="Bấm để lọc các sự kiện đã có nhân sự"
+        >
+          <div className="dash-kpi-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-400/40 bg-emerald-500/15 text-emerald-500">
+            <CheckCircle2 className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-xs text-slate-400">Nhân sự STAFF hoạt động</p>
-            <p className="text-xl font-bold text-white">{staffUsers.length}</p>
+            <p className="text-xs text-slate-400">Sự kiện đã có nhân sự</p>
+            <p className="text-xl font-bold text-white">{assignedCount}</p>
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 flex items-center gap-3.5">
+        <button
+          type="button"
+          style={{ ["--kpi-accent" as string]: "#D97706" }}
+          onClick={() => {
+            setFilterMode("unassigned");
+            setPage(1);
+          }}
+          className={`dash-kpi-card rounded-2xl border p-4 flex items-center gap-3.5 text-left cursor-pointer ${
+            filterMode === "unassigned"
+              ? "border-amber-500 bg-slate-900/90 ring-2 ring-amber-500/30"
+              : "border-slate-800 bg-slate-900/80"
+          }`}
+          title="Bấm để lọc các sự kiện chưa có nhân sự"
+        >
           <div
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
+            className={`dash-kpi-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
               unassignedCount > 0
-                ? "border-amber-400/40 bg-amber-500/15 text-amber-300"
-                : "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                ? "border-amber-400/40 bg-amber-500/15 text-amber-500"
+                : "border-emerald-400/40 bg-emerald-500/15 text-emerald-500"
             }`}
           >
             {unassignedCount > 0 ? (
@@ -479,8 +760,63 @@ export function StaffAssignmentsManager({
             <p className="text-xs text-slate-400">Sự kiện chưa có nhân sự</p>
             <p className="text-xl font-bold text-white">{unassignedCount}</p>
           </div>
-        </div>
+        </button>
       </div>
+
+      {/* Danh bạ toàn bộ Nhân sự STAFF (mở khi bấm vào thẻ Nhân sự STAFF hoạt động) */}
+      {showDirectory && (
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Users className="h-4 w-4 text-sky-400" />
+              Danh sách toàn bộ Nhân sự STAFF ({staffUsers.length})
+            </h2>
+            <span className="text-xs text-slate-400">
+              Mật khẩu mặc định tài khoản mẫu: <code className="font-mono font-semibold text-blue-600 dark:text-[#F3DFB6]">Staff@123</code>
+            </span>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {staffUsers.map((s) => {
+              const activeCount = events.filter(
+                (ev) =>
+                  (ev.status === "PUBLISHED" || ev.status === "DRAFT") &&
+                  ev.assignedStaff.some((as) => as.id === s.id)
+              ).length;
+              const isBusy = activeCount >= 3;
+              return (
+                <div
+                  key={s.id}
+                  className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3 flex items-start justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">
+                      {s.name}
+                    </p>
+                    <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                      {s.email}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                      isBusy
+                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                        : activeCount > 0
+                        ? "bg-blue-500/15 text-blue-600 dark:text-sky-300"
+                        : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                    }`}
+                  >
+                    {isBusy
+                      ? `Đang bận (${activeCount} SK)`
+                      : activeCount > 0
+                      ? `Đang nhận ${activeCount} SK`
+                      : "Đang rảnh"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Search & Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
@@ -488,28 +824,47 @@ export function StaffAssignmentsManager({
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             placeholder="Tìm theo tên sự kiện, địa điểm hoặc tên/email nhân sự..."
             className="pl-9 h-10 rounded-xl"
           />
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           {(
             [
-              { id: "all", label: "Tất cả" },
-              { id: "unassigned", label: "Chưa phân công" },
-              { id: "assigned", label: "Đã phân công" },
+              {
+                id: "all",
+                label: "Tất cả",
+                activeCls: "bg-blue-600 border-blue-600 text-white shadow-sm",
+                idleCls: "dash-filter-blue border-slate-700/80 bg-slate-900 text-slate-300",
+              },
+              {
+                id: "unassigned",
+                label: "Chưa phân công",
+                activeCls: "bg-orange-600 border-orange-600 text-white shadow-sm",
+                idleCls: "dash-filter-amber border-slate-700/80 bg-slate-900 text-slate-300",
+              },
+              {
+                id: "assigned",
+                label: "Đã phân công",
+                activeCls: "bg-emerald-600 border-emerald-600 text-white shadow-sm",
+                idleCls: "report-btn-excel border-slate-700/80 bg-slate-900 text-slate-300",
+              },
             ] as const
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setFilterMode(tab.id)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                filterMode === tab.id
-                  ? "bg-[#D4AF6A]/20 border border-[#D4AF6A]/50 text-[#F3DFB6]"
-                  : "border border-slate-700/80 bg-slate-900 text-slate-300 hover:border-slate-600 hover:text-white"
+              onClick={() => {
+                setFilterMode(tab.id);
+                setPage(1);
+              }}
+              className={`rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all hover:-translate-y-0.5 cursor-pointer ${
+                filterMode === tab.id ? tab.activeCls : tab.idleCls
               }`}
             >
               {tab.label}
@@ -526,8 +881,11 @@ export function StaffAssignmentsManager({
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {filteredEvents.map((ev) => {
+        <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            {filteredEvents
+              .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+              .map((ev) => {
             const statusInfo = STATUS_BADGE[ev.status] ?? {
               label: ev.status,
               className: "border-slate-700 bg-slate-800 text-slate-300",
@@ -611,31 +969,123 @@ export function StaffAssignmentsManager({
                     )}
                   </div>
 
-                  {/* Card Actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/90 pt-3">
-                    <button
-                      type="button"
-                      disabled={isCancelled}
-                      onClick={() => openAssignModal(ev.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4AF6A]/45 bg-[#D4AF6A]/10 px-3 py-1.5 text-xs font-semibold text-[#F3DFB6] hover:bg-[#D4AF6A]/20 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      Thêm nhân sự
-                    </button>
+                  {/* Card Actions + Định mức nhân sự */}
+                  {(() => {
+                    const recommended = getRecommendedStaffCount(ev.capacity);
+                    const isEnough = ev.assignedStaff.length >= recommended;
+                    return (
+                      <div className="space-y-2.5 border-t border-slate-800/90 pt-3">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-400">
+                            Định mức đề xuất ({ev.capacity ?? 100} khách):{" "}
+                            <strong className="text-white">{recommended} nhân sự</strong>
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-semibold ${
+                              isEnough
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                            }`}
+                          >
+                            {isEnough
+                              ? `✓ Đủ (${ev.assignedStaff.length}/${recommended})`
+                              : `Thiếu ${recommended - ev.assignedStaff.length} người (${ev.assignedStaff.length}/${recommended})`}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isCancelled}
+                              onClick={() => openAssignModal(ev.id)}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4AF6A]/45 bg-[#D4AF6A]/10 px-3 py-1.5 text-xs font-semibold text-[#F3DFB6] hover:bg-[#D4AF6A]/20 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              <UserPlus className="h-3.5 w-3.5" />
+                              Thêm nhân sự
+                            </button>
 
-                    <button
-                      type="button"
-                      onClick={() => openNotifyModal(ev)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400/50 hover:text-sky-300 transition-colors cursor-pointer"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      Soạn &amp; gửi mail
-                    </button>
-                  </div>
+                            {!isEnough && !isCancelled && (
+                              <button
+                                type="button"
+                                onClick={() => openAutoAssignModal(ev)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all cursor-pointer"
+                                title="Tự động chọn nhân sự đang rảnh & ít việc nhất"
+                              >
+                                <Sparkles className="h-3.5 w-3.5" />
+                                Tự động đề xuất
+                              </button>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => openNotifyModal(ev)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-sky-400/50 hover:text-sky-300 transition-colors cursor-pointer"
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                            Soạn &amp; gửi mail
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </CardContent>
               </Card>
             );
           })}
+          </div>
+
+          {filteredEvents.length > PAGE_SIZE && (() => {
+            const totalPages = Math.ceil(filteredEvents.length / PAGE_SIZE);
+            const currentPage = Math.min(page, totalPages);
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-xs text-slate-400">
+                <span>
+                  Trang <strong className="text-white">{currentPage}</strong> / {totalPages} · Hiển thị{" "}
+                  <strong className="text-white">
+                    {Math.min(PAGE_SIZE, filteredEvents.length - (currentPage - 1) * PAGE_SIZE)}
+                  </strong>{" "}
+                  / {filteredEvents.length} sự kiện
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="cursor-pointer"
+                  >
+                    ← Trang trước
+                  </Button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => setPage(num)}
+                      className={`h-8 w-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        num === currentPage
+                          ? "bg-blue-600 text-white"
+                          : "border border-slate-700/60 text-slate-300 hover:border-blue-500/60"
+                      }`}
+                    >
+                      {num}
+                    </button>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="cursor-pointer"
+                  >
+                    Trang sau →
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -695,23 +1145,117 @@ export function StaffAssignmentsManager({
                 </select>
               </div>
 
-              {/* Tự nhập họ tên + email nhân sự */}
+              {/* Danh sách nhân sự STAFF có sẵn kèm trạng thái Rảnh / Bận / Trùng lịch */}
+              <div className="space-y-2 rounded-2xl border border-slate-800 bg-slate-950/50 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-slate-200 flex items-center gap-2">
+                    <span>Chọn nhiều nhân sự ({staffUsers.length})</span>
+                    {selectedStaffIds.length > 0 && (
+                      <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                        Đã chọn {selectedStaffIds.length}
+                      </span>
+                    )}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setOnlyFreeStaff((v) => !v)}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                      onlyFreeStaff
+                        ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                        : "bg-slate-800/70 text-slate-300 border border-slate-700 hover:border-slate-500"
+                    }`}
+                  >
+                    {onlyFreeStaff ? "✓ Đang lọc: Người rảnh" : "Chỉ hiện người đang rảnh"}
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    value={staffPickerSearch}
+                    onChange={(e) => setStaffPickerSearch(e.target.value)}
+                    placeholder="Tìm nhanh theo tên hoặc email nhân sự..."
+                    className="h-9 rounded-xl pl-8 text-xs"
+                  />
+                </div>
+
+                <div className="max-h-72 overflow-y-auto overscroll-contain grid gap-2 sm:grid-cols-2 pr-1">
+                  {staffAvailabilityList.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-slate-400">
+                      Không tìm thấy nhân sự phù hợp. Bạn có thể tự nhập tên &amp; email bên dưới để cấp tài khoản mới.
+                    </p>
+                  ) : (
+                    staffAvailabilityList.map(({ staff, availability, activeWorkload }) => {
+                      const isSelected = selectedStaffIds.includes(staff.id);
+                      const badge =
+                        availability === "ASSIGNED"
+                          ? { label: "Đã phân công", cls: "bg-slate-500/15 text-slate-400" }
+                          : availability === "CONFLICT"
+                          ? { label: "Trùng lịch", cls: "bg-rose-500/15 text-rose-500" }
+                          : availability === "BUSY"
+                          ? {
+                              label: `Đang bận (${activeWorkload} SK)`,
+                              cls: "bg-amber-500/15 text-amber-500",
+                            }
+                          : { label: "Đang rảnh", cls: "bg-emerald-500/15 text-emerald-500" };
+                      return (
+                        <button
+                          key={staff.id}
+                          type="button"
+                          disabled={availability === "ASSIGNED"}
+                          onClick={() => {
+                            setSelectedStaffIds((prev) =>
+                              prev.includes(staff.id)
+                                ? prev.filter((id) => id !== staff.id)
+                                : [...prev, staff.id]
+                            );
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-all ${
+                            availability === "ASSIGNED"
+                              ? "border-slate-800/50 opacity-50 cursor-not-allowed"
+                              : isSelected
+                              ? "border-blue-500 bg-blue-500/15 ring-1 ring-blue-500/40 cursor-pointer"
+                              : "border-slate-800/70 hover:border-blue-500/50 hover:bg-slate-900/60 cursor-pointer"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-white truncate">
+                              {isSelected ? "✓ " : ""}
+                              {staff.name}
+                            </p>
+                            <p className="text-[11px] text-slate-400 truncate">
+                              {staff.email}
+                            </p>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${badge.cls}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Tự nhập họ tên + email nhân sự mới (tùy chọn nếu đã chọn từ danh sách trên) */}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Họ và tên nhân sự *
+                    Hoặc thêm nhân sự mới (Họ tên)
                   </label>
                   <Input
                     value={staffNameInput}
                     onChange={(e) => setStaffNameInput(e.target.value)}
                     placeholder="Ví dụ: Nguyễn Văn An"
                     className="h-10 rounded-xl text-sm"
-                    required
+                    required={selectedStaffIds.length === 0}
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Email nhân sự *
+                    Email nhân sự mới
                   </label>
                   <Input
                     type="email"
@@ -719,7 +1263,7 @@ export function StaffAssignmentsManager({
                     onChange={(e) => setStaffEmailInput(e.target.value)}
                     placeholder="Ví dụ: an.nguyen@gmail.com"
                     className="h-10 rounded-xl text-sm"
-                    required
+                    required={selectedStaffIds.length === 0}
                   />
                 </div>
               </div>

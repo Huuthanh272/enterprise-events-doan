@@ -40,13 +40,37 @@ const USERS = [
   { email: "organizer2@enterprise.vn", name: "Phạm Thu Hà", role: Role.ORGANIZER, password: "Organizer@123" },
   { email: "staff@enterprise.vn", name: "Trần Thị Lan", role: Role.STAFF, password: "Staff@123" },
   { email: "staff2@enterprise.vn", name: "Lê Quốc Bảo", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff3@enterprise.vn", name: "Nguyễn Hoàng Nam", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff4@enterprise.vn", name: "Phạm Minh Anh", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff5@enterprise.vn", name: "Vũ Thị Thu Trang", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff6@enterprise.vn", name: "Đặng Quang Huy", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff7@enterprise.vn", name: "Bùi Ngọc Linh", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff8@enterprise.vn", name: "Hoàng Đức Mạnh", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff9@enterprise.vn", name: "Đỗ Thị Phương Thảo", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff10@enterprise.vn", name: "Ngô Gia Khánh", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff11@enterprise.vn", name: "Lý Hải Yến", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff12@enterprise.vn", name: "Trương Công Thành", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff13@enterprise.vn", name: "Võ Thị Khánh Vy", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff14@enterprise.vn", name: "Phan Anh Tuấn", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff15@enterprise.vn", name: "Dương Minh Châu", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff16@enterprise.vn", name: "Tạ Hoàng Long", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff17@enterprise.vn", name: "Lương Thị Mai Hương", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff18@enterprise.vn", name: "Đinh Xuân Trường", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff19@enterprise.vn", name: "Cao Thị Hồng Nhung", role: Role.STAFF, password: "Staff@123" },
+  { email: "staff20@enterprise.vn", name: "Mai Trọng Nghĩa", role: Role.STAFF, password: "Staff@123" },
 ];
 
 const VENUES = [
+  { id: "venue-hn-ncc", name: "Trung tâm Hội nghị Quốc gia", address: "57 Phạm Hùng, Mễ Trì, Nam Từ Liêm, Hà Nội", capacity: 1000 },
   { id: "venue-hcm-gem", name: "GEM Center – Hội trường Grand", address: "08 Nguyễn Bỉnh Khiêm, P. Đa Kao, Quận 1, TP.HCM", capacity: 800 },
-  { id: "venue-hn-ncc", name: "Trung tâm Hội nghị Quốc gia", address: "57 Phạm Hùng, Mễ Trì, Nam Từ Liêm, Hà Nội", capacity: 1200 },
-  { id: "venue-hcm-sheraton", name: "Sheraton Saigon – Ballroom", address: "88 Đồng Khởi, P. Bến Nghé, Quận 1, TP.HCM", capacity: 400 },
+  { id: "venue-hcm-whitepalace", name: "White Palace Phạm Văn Đồng", address: "108 Phạm Văn Đồng, P. Hiệp Bình Chánh, TP. Thủ Đức, TP.HCM", capacity: 900 },
+  { id: "venue-hn-jwmarriott", name: "JW Marriott Hotel Hanoi – Grand Ballroom", address: "08 Đỗ Đức Dục, Mễ Trì, Nam Từ Liêm, Hà Nội", capacity: 700 },
   { id: "venue-dn-ariyana", name: "Ariyana Convention Centre", address: "107A Võ Nguyên Giáp, Ngũ Hành Sơn, Đà Nẵng", capacity: 600 },
+  { id: "venue-hcm-landmark81", name: "Vinpearl Landmark 81 – Autograph Ballroom", address: "208 Nguyễn Hữu Cảnh, P. 22, Bình Thạnh, TP.HCM", capacity: 500 },
+  { id: "venue-hcm-sheraton", name: "Sheraton Saigon – Ballroom", address: "88 Đồng Khởi, P. Bến Nghé, Quận 1, TP.HCM", capacity: 400 },
+  { id: "venue-hn-lotte", name: "Lotte Hotel Hanoi – Crystal Ballroom", address: "54 Liễu Giai, Cống Vị, Ba Đình, Hà Nội", capacity: 350 },
+  { id: "venue-hp-sheraton", name: "Sheraton Hai Phong – Grand Hall", address: "Khu đô thị Vinhomes Imperia, Hồng Bàng, Hải Phòng", capacity: 250 },
+  { id: "venue-ct-muongthanh", name: "Mường Thanh Luxury Cần Thơ – Hội trường Tây Đô", address: "Khu E1, Cồn Cái Khế, Ninh Kiều, Cần Thơ", capacity: 200 },
 ];
 
 const SPEAKERS = [
@@ -430,7 +454,7 @@ async function main() {
     const passwordHash = await bcrypt.hash(u.password, 10);
     users[u.email] = await prisma.user.upsert({
       where: { email: u.email },
-      update: { name: u.name, role: u.role, active: true },
+      update: { name: u.name, role: u.role, passwordHash, active: true },
       create: { email: u.email, name: u.name, role: u.role, passwordHash, active: true },
     });
   }
@@ -463,10 +487,33 @@ async function main() {
   let totalCheckins = 0;
   const staffForCheckin = users["staff@enterprise.vn"].id;
 
-  for (const e of EVENTS) {
-    const startAt = dayAt(e.startOffsetDays, e.startHour);
+  // Chỉ phân công sẵn 3 sự kiện đầu, để trống 7 sự kiện còn lại để tự phân công khi demo
+  const ASSIGNED_STAFF_FIRST_3: string[][] = [
+    ["staff@enterprise.vn", "staff2@enterprise.vn", "staff3@enterprise.vn"],
+    ["staff@enterprise.vn", "staff4@enterprise.vn", "staff5@enterprise.vn"],
+    ["staff2@enterprise.vn", "staff3@enterprise.vn", "staff6@enterprise.vn"],
+  ];
+
+  // Lịch 10 sự kiện rải đều tháng 3, 4, 5, 6 năm 2027 (tất cả đều Đang mở để bảo vệ đồ án)
+  const DEFENSE_DATES_2027: Array<[number, number]> = [
+    [3, 12],
+    [3, 26],
+    [4, 9],
+    [4, 23],
+    [5, 7],
+    [5, 21],
+    [6, 4],
+    [6, 15],
+    [6, 22],
+    [6, 29],
+  ];
+
+  for (let evIdx = 0; evIdx < EVENTS.length; evIdx++) {
+    const e = EVENTS[evIdx];
+    const [month, day] = DEFENSE_DATES_2027[evIdx % DEFENSE_DATES_2027.length];
+    const startAt = new Date(2027, month - 1, day, e.startHour, 0, 0, 0);
     const endAt = new Date(startAt.getTime() + e.durationHours * HOUR);
-    const registrationDeadline = new Date(startAt.getTime() + e.deadlineOffsetDays * DAY);
+    const registrationDeadline = new Date(startAt.getTime() - 2 * DAY);
 
     const base = {
       title: e.title,
@@ -477,13 +524,11 @@ async function main() {
       endAt,
       registrationDeadline,
       capacity: e.capacity,
-      status: e.status,
+      status: EventStatus.PUBLISHED,
       venueId: e.venueId,
       organizerId: users["organizer@enterprise.vn"].id,
     };
-    const staffEmailSet = Array.from(
-      new Set(["staff@enterprise.vn", ...e.staffEmails])
-    );
+    const staffEmailSet = evIdx < 3 ? ASSIGNED_STAFF_FIRST_3[evIdx] : [];
     const staffConnect = staffEmailSet.map((m) => ({ id: users[m].id }));
     const speakerConnect = e.speakers.map((id) => ({ id }));
 
